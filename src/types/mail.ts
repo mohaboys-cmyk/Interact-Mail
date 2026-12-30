@@ -2,7 +2,7 @@ import { Timestamp } from 'firebase/firestore';
 
 export type FolderId = 'inbox' | 'sent' | 'drafts' | 'archive' | 'spam' | 'trash';
 export type MailFilterTab = 'all' | 'unread' | 'encrypted' | 'attachments';
-export type AppSection = 'mail' | 'calendar' | 'contacts' | 'security';
+export type AppSection = 'mail' | 'calendar' | 'contacts' | 'security' | 'admin';
 export type SecurityTab = 'vault' | 'domains' | 'rbac' | 'backups' | 'compliance' | 'api' | 'support';
 
 export interface AttachmentItem {
@@ -174,6 +174,21 @@ export interface SupportTicket {
   message: string;
   status: 'open' | 'in_progress' | 'resolved';
   createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface AppConfig {
+  registrationOpen: boolean;
+  maintenanceMode: boolean;
+  announcement: string;
+  defaultStarterMail: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export interface AdminStats {
+  totalAccounts: number;
+  totalMessages: number;
+  totalEncrypted: number;
   updatedAt?: Timestamp | null;
 }
 

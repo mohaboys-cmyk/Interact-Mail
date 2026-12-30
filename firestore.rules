@@ -29,6 +29,10 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
+    function isCreatorAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'mohaboys@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -284,14 +288,55 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['registrationOpen', 'maintenanceMode', 'announcement', 'defaultStarterMail', 'updatedAt'])
+        && data.keys().hasOnly(['registrationOpen', 'maintenanceMode', 'announcement', 'defaultStarterMail', 'updatedAt'])
+        && data.registrationOpen is bool
+        && data.maintenanceMode is bool
+        && data.announcement is string && data.announcement.size() <= 280
+        && data.defaultStarterMail is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminStats(data) {
+      return data.keys().hasAll(['totalAccounts', 'totalMessages', 'totalEncrypted', 'updatedAt'])
+        && data.keys().hasOnly(['totalAccounts', 'totalMessages', 'totalEncrypted', 'updatedAt'])
+        && data.totalAccounts is number && data.totalAccounts >= 0 && data.totalAccounts <= 10000000
+        && data.totalMessages is number && data.totalMessages >= 0 && data.totalMessages <= 100000000
+        && data.totalEncrypted is number && data.totalEncrypted >= 0 && data.totalEncrypted <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
     // ------------------------------------------------------------------
     // 4. Collection Security Rules
     // ------------------------------------------------------------------
 
-    // Public non-PII handle lookup directory (no blanket list scraping)
+    // Global App Configuration (readable by all users, managed solely by creator admin)
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isCreatorAdmin()
+        && isValidId(configId)
+        && isValidAppConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Creator Admin Aggregate Statistics
+    match /adminStats/{statId} {
+      allow get: if isCreatorAdmin() && isValidId(statId);
+      allow list: if false;
+      allow create, update: if isCreatorAdmin()
+        && isValidId(statId)
+        && isValidAdminStats(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Public non-PII handle lookup directory (no blanket list scraping for non-admins)
     match /directory/{handleKey} {
       allow get: if isSignedIn() && isValidId(handleKey);
-      allow list: if false;
+      allow list: if isCreatorAdmin();
       allow create: if isVerifiedUser()
         && isValidId(handleKey)
         && isValidDirectoryEntry(incoming())
@@ -302,7 +347,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(handleKey)
         && isValidDirectoryEntry(incoming())
-        && existing().uid == request.auth.uid
+        && (existing().uid == request.auth.uid || isCreatorAdmin())
         && incoming().uid == existing().uid
         && incoming().handle == existing().handle
         && incoming().address == existing().address
@@ -310,13 +355,18 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'publicKeySpki', 'keyFingerprint', 'updatedAt']);
       allow delete: if isVerifiedUser()
         && isValidId(handleKey)
-        && existing().uid == request.auth.uid;
+        && (existing().uid == request.auth.uid || isCreatorAdmin());
+    }
+
+    // Collection-group rule strictly for creator admin aggregate counts (e.g. total emails created)
+    match /{path=**}/messages/{messageId} {
+      allow list: if isCreatorAdmin();
     }
 
     // Private User Root & Subcollections
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false;
+      allow get: if (isOwner(userId) || isCreatorAdmin()) && isValidId(userId);
+      allow list: if isCreatorAdmin();
       allow create: if isVerifiedOwner(userId)
         && isValidId(userId)
         && isValidUserProfile(incoming())

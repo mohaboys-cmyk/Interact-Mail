@@ -14,6 +14,7 @@ import {
   FileEdit,
   Inbox,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Mail,
   Menu,
@@ -42,6 +43,7 @@ import {
 import { usePushNotifications, useTheme } from './lib/hooks';
 import {
   ApiKeyRecord,
+  AppConfig,
   AppSection,
   BackupRecord,
   CalendarEvent,
@@ -65,7 +67,9 @@ import { ComposeModal } from './components/ComposeModal';
 import { CalendarView } from './components/CalendarView';
 import { ContactsView } from './components/ContactsView';
 import { SecuritySuiteView } from './components/SecuritySuiteView';
+import { CreatorAdminDashboard } from './components/CreatorAdminDashboard';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
+import { DEFAULT_APP_CONFIG, fetchAppConfig, isCreatorUser } from './lib/adminService';
 
 interface ComposeContext {
   open: boolean;
@@ -115,6 +119,9 @@ function InteractMailApp() {
   const [compose, setCompose] = useState<ComposeContext>({ open: false });
   const [calendarPrefill, setCalendarPrefill] = useState('');
   const [toast, setToast] = useState('');
+  const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
+
+  const isCreator = isCreatorUser(authUser);
 
   const initialMessagesLoadedRef = useRef(false);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
@@ -169,6 +176,8 @@ function InteractMailApp() {
         initialMessagesLoadedRef.current = false;
         seenMessageIdsRef.current.clear();
       }
+      const cfg = await fetchAppConfig();
+      setAppConfig(cfg);
     });
     return unsub;
   }, [setTheme]);
@@ -384,6 +393,8 @@ function InteractMailApp() {
       <>
         <OnboardingModal
           authUser={authUser}
+          registrationOpen={isCreator || appConfig.registrationOpen}
+          defaultStarterMail={appConfig.defaultStarterMail}
           onComplete={(created) => {
             setProfile(created);
             showToast(`Your mailbox ${created.address} is ready`);
@@ -566,6 +577,23 @@ function InteractMailApp() {
               </button>
             );
           })}
+          {isCreator && (
+            <button
+              type="button"
+              onClick={() => {
+                setSection('admin');
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center gap-3.5 px-4 py-2 rounded-full text-sm transition-colors ${
+                section === 'admin'
+                  ? 'bg-[#C2E7FF] dark:bg-sky-900/70 text-[#001D35] dark:text-sky-100 font-semibold'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 font-medium'
+              }`}
+            >
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              <span className="truncate">Creator Dashboard</span>
+            </button>
+          )}
         </div>
       </nav>
 
@@ -696,6 +724,19 @@ function InteractMailApp() {
                         <KeyRound className="w-4 h-4 text-slate-500" />
                         <span>Manage account &amp; security</span>
                       </button>
+                      {isCreator && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            setSection('admin');
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-[#0B57D0] dark:text-sky-400 font-medium"
+                        >
+                          <LayoutDashboard className="w-4 h-4" />
+                          <span>Creator Dashboard</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={handleToggleTheme}
@@ -766,9 +807,32 @@ function InteractMailApp() {
             >
               <ShieldCheck className="w-4 h-4" />
             </button>
+            {isCreator && (
+              <button
+                type="button"
+                onClick={() => setSection(section === 'admin' ? 'mail' : 'admin')}
+                title="Creator Dashboard"
+                className={`p-2 rounded-full transition-colors ${
+                  section === 'admin'
+                    ? 'bg-[#C2E7FF] dark:bg-sky-900/70 text-[#001D35] dark:text-sky-100'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800'
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>
+
+      {/* Optional Global Maintenance / Announcement Banner managed by Creator */}
+      {(appConfig.maintenanceMode || appConfig.announcement) && (
+        <div className="px-4 py-2 bg-[#E8F0FE] dark:bg-sky-950/60 border-b border-[#C2E7FF] dark:border-sky-900 text-xs text-[#001D35] dark:text-sky-100 flex items-center justify-center text-center shrink-0">
+          {appConfig.maintenanceMode
+            ? appConfig.announcement || 'Scheduled maintenance is underway. Cached mail remains accessible offline.'
+            : appConfig.announcement}
+        </div>
+      )}
 
       {/* Main Workspace Area */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -870,11 +934,19 @@ function InteractMailApp() {
               onToast={showToast}
             />
           )}
+
+          {section === 'admin' && isCreator && (
+            <CreatorAdminDashboard
+              appConfig={appConfig}
+              onAppConfigSaved={(next) => setAppConfig(next)}
+              onToast={showToast}
+            />
+          )}
         </main>
       </div>
 
       {/* Gmail-Style Floating Compose Button (FAB) */}
-      {!compose.open && (
+      {!compose.open && section !== 'admin' && (
         <button
           type="button"
           onClick={() => setCompose({ open: true })}

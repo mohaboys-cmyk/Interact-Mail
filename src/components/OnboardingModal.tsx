@@ -7,25 +7,33 @@ import { UserProfile } from '../types/mail';
 
 interface OnboardingModalProps {
   authUser: User;
+  registrationOpen?: boolean;
+  defaultStarterMail?: boolean;
   onComplete: (profile: UserProfile) => void;
   onSignOut: () => Promise<void>;
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   authUser,
+  registrationOpen = true,
+  defaultStarterMail = true,
   onComplete,
   onSignOut,
 }) => {
   const defaultSuggestion = normalizeHandle((authUser.email || 'user').split('@')[0] || 'member');
   const [handle, setHandle] = useState(defaultSuggestion.length >= 3 ? defaultSuggestion : 'member');
   const [displayName, setDisplayName] = useState(authUser.displayName || defaultSuggestion);
-  const [includeSamples, setIncludeSamples] = useState(true);
+  const [includeSamples, setIncludeSamples] = useState(defaultStarterMail);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!registrationOpen) {
+      setError('New @interact.mail registrations are currently paused by the administrator.');
+      return;
+    }
     const normalized = normalizeHandle(handle);
     if (!isValidInteractHandle(normalized)) {
       setError('Use 3 to 40 lowercase letters, numbers, dots, underscores, or hyphens.');

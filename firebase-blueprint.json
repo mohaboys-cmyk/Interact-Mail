@@ -205,6 +205,31 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "subject", "category", "priority", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application settings managed solely by the creator admin.",
+      "type": "object",
+      "properties": {
+        "registrationOpen": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "announcement": { "type": "string", "maxLength": 280 },
+        "defaultStarterMail": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationOpen", "maintenanceMode", "announcement", "defaultStarterMail", "updatedAt"]
+    },
+    "AdminStats": {
+      "title": "AdminStats",
+      "description": "Aggregate privacy-preserving counters for total accounts and emails created.",
+      "type": "object",
+      "properties": {
+        "totalAccounts": { "type": "number" },
+        "totalMessages": { "type": "number" },
+        "totalEncrypted": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalAccounts", "totalMessages", "totalEncrypted", "updatedAt"]
     }
   },
   "firestore": {
@@ -251,6 +276,14 @@
     "/users/{userId}/supportTickets/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportTicket" },
       "description": "Owner-only 24/7 priority support requests."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global app settings readable by signed-in users and writable only by creator admin."
+    },
+    "/adminStats/{statId}": {
+      "schema": { "$ref": "#/entities/AdminStats" },
+      "description": "Aggregate platform metrics readable and writable by creator admin."
     }
   }
 }
