@@ -1,0 +1,6 @@
+{
+  "name": "Interact Mail",
+  "description": "End-to-end encrypted email provider with zero-knowledge architecture, built-in calendar, contacts, offline support, custom domains, RBAC, SSO, and developer API.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,567 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // 1. Global Safety Net (Default Deny)
+    // ------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // 2. Shared Hardened Primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHandle(handle) {
+      return handle is string && handle.size() >= 3 && handle.size() <= 40 && handle.matches('^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalFirstStringValid(arr, maxLen) {
+      return arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxLen);
+    }
+
+    // ------------------------------------------------------------------
+    // 3. Validation Blueprints (Anti-Update-Gap Helpers)
+    // ------------------------------------------------------------------
+    function isValidDirectoryEntry(data) {
+      return data.keys().hasAll(['uid', 'handle', 'address', 'displayName', 'publicKeySpki', 'keyFingerprint', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'handle', 'address', 'displayName', 'publicKeySpki', 'keyFingerprint', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidHandle(data.handle)
+        && data.address is string && data.address.size() >= 15 && data.address.size() <= 80
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.publicKeySpki is string && data.publicKeySpki.size() >= 64 && data.publicKeySpki.size() <= 2048
+        && data.keyFingerprint is string && data.keyFingerprint.size() >= 16 && data.keyFingerprint.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'handle', 'address', 'publicKeySpki',
+          'keyFingerprint', 'backupEnabled', 'backupFrequency', 'notificationsEnabled',
+          'theme', 'ssoEnabled', 'ssoEntityId', 'ssoMetadataUrl', 'ssoProvider',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'handle', 'address', 'publicKeySpki',
+          'keyFingerprint', 'backupEnabled', 'backupFrequency', 'notificationsEnabled',
+          'theme', 'ssoEnabled', 'ssoEntityId', 'ssoMetadataUrl', 'ssoProvider',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isValidHandle(data.handle)
+        && data.address is string && data.address.size() >= 15 && data.address.size() <= 80
+        && data.publicKeySpki is string && data.publicKeySpki.size() >= 64 && data.publicKeySpki.size() <= 2048
+        && data.keyFingerprint is string && data.keyFingerprint.size() >= 16 && data.keyFingerprint.size() <= 120
+        && data.backupEnabled is bool
+        && data.backupFrequency in ['daily', 'weekly', 'manual']
+        && data.notificationsEnabled is bool
+        && data.theme in ['light', 'dark']
+        && data.ssoEnabled is bool
+        && data.ssoEntityId is string && data.ssoEntityId.size() <= 240
+        && data.ssoMetadataUrl is string && data.ssoMetadataUrl.size() <= 300
+        && data.ssoProvider in ['SAML 2.0', 'OIDC', 'Okta', 'Microsoft Entra']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttachments(arr) {
+      return arr is list
+        && arr.size() <= 5
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasOnly(['name', 'type', 'size', 'dataUrl'])
+          && arr[0].name is string && arr[0].name.size() <= 120
+          && arr[0].type is string && arr[0].type.size() <= 80
+          && arr[0].size is number && arr[0].size >= 0 && arr[0].size <= 350000
+          && arr[0].dataUrl is string && arr[0].dataUrl.size() <= 480000
+        ));
+    }
+
+    function isValidMailMessage(data) {
+      return data.keys().hasAll([
+          'ownerId', 'threadId', 'senderUid', 'senderName', 'senderAddress',
+          'recipientAddress', 'ccAddress', 'subject', 'snippet', 'body',
+          'isEncrypted', 'encryptionAlgo', 'encryptedKey', 'iv', 'folder',
+          'isRead', 'isStarred', 'labels', 'attachments', 'hasAttachments',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'threadId', 'senderUid', 'senderName', 'senderAddress',
+          'recipientAddress', 'ccAddress', 'subject', 'snippet', 'body',
+          'isEncrypted', 'encryptionAlgo', 'encryptedKey', 'iv', 'folder',
+          'isRead', 'isStarred', 'labels', 'attachments', 'hasAttachments',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.threadId)
+        && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && data.senderAddress is string && data.senderAddress.size() >= 3 && data.senderAddress.size() <= 160
+        && data.recipientAddress is string && data.recipientAddress.size() >= 3 && data.recipientAddress.size() <= 160
+        && data.ccAddress is string && data.ccAddress.size() <= 320
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240
+        && data.snippet is string && data.snippet.size() <= 280
+        && data.body is string && data.body.size() <= 120000
+        && data.isEncrypted is bool
+        && data.encryptionAlgo in ['RSA-OAEP-AES-GCM-256', 'TLS']
+        && data.encryptedKey is string && data.encryptedKey.size() <= 2048
+        && data.iv is string && data.iv.size() <= 128
+        && data.folder in ['inbox', 'sent', 'drafts', 'archive', 'spam', 'trash']
+        && data.isRead is bool
+        && data.isStarred is bool
+        && data.labels is list && data.labels.size() <= 6 && isOptionalFirstStringValid(data.labels, 40)
+        && isValidAttachments(data.attachments)
+        && data.hasAttachments is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'email', 'company', 'role', 'phone',
+          'group', 'notes', 'keyFingerprint', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'email', 'company', 'role', 'phone',
+          'group', 'notes', 'keyFingerprint', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.company is string && data.company.size() <= 100
+        && data.role is string && data.role.size() <= 100
+        && data.phone is string && data.phone.size() <= 40
+        && data.group in ['Personal', 'Work', 'Security', 'Enterprise']
+        && data.notes is string && data.notes.size() <= 500
+        && data.keyFingerprint is string && data.keyFingerprint.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'date', 'startTime', 'endTime',
+          'location', 'attendees', 'description', 'color', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'date', 'startTime', 'endTime',
+          'location', 'attendees', 'description', 'color', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.startTime is string && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.endTime is string && data.endTime.matches('^\\d{2}:\\d{2}$')
+        && data.location is string && data.location.size() <= 180
+        && data.attendees is list && data.attendees.size() <= 10 && isOptionalFirstStringValid(data.attendees, 160)
+        && data.description is string && data.description.size() <= 800
+        && data.color in ['cobalt', 'emerald', 'amber', 'slate']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmartFilter(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'matchField', 'matchValue', 'action',
+          'targetLabel', 'enabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'matchField', 'matchValue', 'action',
+          'targetLabel', 'enabled', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.matchField in ['from', 'subject', 'body']
+        && data.matchValue is string && data.matchValue.size() >= 1 && data.matchValue.size() <= 120
+        && data.action in ['label', 'star', 'archive', 'markRead']
+        && data.targetLabel is string && data.targetLabel.size() <= 40
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomDomain(data) {
+      return data.keys().hasAll([
+          'ownerId', 'domainName', 'verificationToken', 'status', 'dkimSelector',
+          'mxRecord', 'spfRecord', 'dmarcRecord', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'domainName', 'verificationToken', 'status', 'dkimSelector',
+          'mxRecord', 'spfRecord', 'dmarcRecord', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.domainName is string && data.domainName.size() >= 3 && data.domainName.size() <= 120
+        && data.verificationToken is string && data.verificationToken.size() >= 8 && data.verificationToken.size() <= 120
+        && data.status in ['pending', 'verified']
+        && data.dkimSelector is string && data.dkimSelector.size() >= 1 && data.dkimSelector.size() <= 60
+        && data.mxRecord is string && data.mxRecord.size() >= 1 && data.mxRecord.size() <= 160
+        && data.spfRecord is string && data.spfRecord.size() >= 1 && data.spfRecord.size() <= 200
+        && data.dmarcRecord is string && data.dmarcRecord.size() >= 1 && data.dmarcRecord.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.role in ['Owner', 'Admin', 'Security Auditor', 'Member', 'Guest']
+        && data.status in ['active', 'invited']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiKeyRecord(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'keyPrefix', 'keyHash', 'scope', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'keyPrefix', 'keyHash', 'scope', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.keyPrefix is string && data.keyPrefix.size() >= 6 && data.keyPrefix.size() <= 32
+        && data.keyHash is string && data.keyHash.size() >= 16 && data.keyHash.size() <= 128
+        && data.scope in ['mail:send', 'mail:read', 'admin:full']
+        && data.status in ['active', 'revoked']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackupRecord(data) {
+      return data.keys().hasAll(['ownerId', 'label', 'itemCount', 'sizeBytes', 'encryptionScheme', 'checksum', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'label', 'itemCount', 'sizeBytes', 'encryptionScheme', 'checksum', 'status', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.itemCount is number && data.itemCount >= 0 && data.itemCount <= 100000
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 1000000000
+        && data.encryptionScheme is string && data.encryptionScheme.size() >= 1 && data.encryptionScheme.size() <= 80
+        && data.checksum is string && data.checksum.size() >= 8 && data.checksum.size() <= 128
+        && data.status == 'completed'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['ownerId', 'subject', 'category', 'priority', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'subject', 'category', 'priority', 'message', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160
+        && data.category in ['Encryption', 'Domains', 'SSO & RBAC', 'API', 'Billing', 'General']
+        && data.priority in ['Urgent', 'High', 'Normal']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // 4. Collection Security Rules
+    // ------------------------------------------------------------------
+
+    // Public non-PII handle lookup directory (no blanket list scraping)
+    match /directory/{handleKey} {
+      allow get: if isSignedIn() && isValidId(handleKey);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(handleKey)
+        && isValidDirectoryEntry(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().handle == handleKey
+        && incoming().address == handleKey + '@interact.mail'
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(handleKey)
+        && isValidDirectoryEntry(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().handle == existing().handle
+        && incoming().address == existing().address
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'publicKeySpki', 'keyFingerprint', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidId(handleKey)
+        && existing().uid == request.auth.uid;
+    }
+
+    // Private User Root & Subcollections
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().handle == existing().handle
+        && incoming().address == existing().address
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'theme', 'notificationsEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['publicKeySpki', 'keyFingerprint', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['backupEnabled', 'backupFrequency', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['ssoEnabled', 'ssoEntityId', 'ssoMetadataUrl', 'ssoProvider', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Mailbox Messages (owner-only read/update/delete; authenticated cross-user inbox delivery)
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(messageId)
+          && isValidMailMessage(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (request.auth.uid == userId)
+            || (
+              request.auth.uid != userId
+              && incoming().senderUid == request.auth.uid
+              && incoming().folder == 'inbox'
+              && incoming().isRead == false
+              && incoming().isStarred == false
+              && incoming().labels.size() == 0
+            )
+          );
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(messageId)
+          && isValidMailMessage(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().senderUid == existing().senderUid
+          && incoming().threadId == existing().threadId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'isStarred', 'folder', 'labels', 'updatedAt'])
+            || (
+              existing().folder == 'drafts'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'recipientAddress', 'ccAddress', 'subject', 'snippet', 'body',
+                'isEncrypted', 'encryptionAlgo', 'encryptedKey', 'iv',
+                'attachments', 'hasAttachments', 'folder', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(messageId);
+      }
+
+      // Contacts
+      match /contacts/{contactId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(contactId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(contactId)
+          && isValidContact(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(contactId)
+          && isValidContact(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'company', 'role', 'phone', 'group', 'notes', 'keyFingerprint', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(contactId);
+      }
+
+      // Calendar Events
+      match /events/{eventId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(eventId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidCalendarEvent(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidCalendarEvent(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'attendees', 'description', 'color', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(eventId);
+      }
+
+      // Smart Filters
+      match /filters/{filterId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(filterId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(filterId)
+          && isValidSmartFilter(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(filterId)
+          && isValidSmartFilter(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'matchField', 'matchValue', 'action', 'targetLabel', 'enabled', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(filterId);
+      }
+
+      // Custom Domains
+      match /domains/{domainId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(domainId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(domainId)
+          && isValidCustomDomain(incoming())
+          && incoming().ownerId == userId
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(domainId)
+          && isValidCustomDomain(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().domainName == existing().domainName
+          && incoming().verificationToken == existing().verificationToken
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(domainId);
+      }
+
+      // RBAC Team Members
+      match /teamMembers/{memberId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(memberId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(memberId)
+          && isValidTeamMember(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(memberId)
+          && isValidTeamMember(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().email == existing().email
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'status', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(memberId);
+      }
+
+      // Hashed Developer API Keys (Terminal State: revoked keys cannot be re-activated)
+      match /apiKeys/{keyId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(keyId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(keyId)
+          && isValidApiKeyRecord(incoming())
+          && incoming().ownerId == userId
+          && incoming().status == 'active'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(keyId)
+          && isValidApiKeyRecord(incoming())
+          && existing().status != 'revoked'
+          && incoming().ownerId == existing().ownerId
+          && incoming().keyPrefix == existing().keyPrefix
+          && incoming().keyHash == existing().keyHash
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(keyId);
+      }
+
+      // Encrypted Backup History (Append-only records)
+      match /backups/{backupId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(backupId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(backupId)
+          && isValidBackupRecord(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(backupId);
+      }
+
+      // 24/7 Priority Support Tickets (Terminal State: resolved tickets locked)
+      match /supportTickets/{ticketId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(ticketId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ticketId)
+          && isValidSupportTicket(incoming())
+          && incoming().ownerId == userId
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ticketId)
+          && isValidSupportTicket(incoming())
+          && existing().status != 'resolved'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'message', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(ticketId);
+      }
+    }
+  }
+}

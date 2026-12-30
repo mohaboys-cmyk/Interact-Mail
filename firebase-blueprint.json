@@ -1,0 +1,256 @@
+{
+  "entities": {
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Public handle lookup entry containing only non-PII Interact Mail handle and RSA-OAEP public key for E2EE delivery.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handle": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$" },
+        "address": { "type": "string", "minLength": 15, "maxLength": 80 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "publicKeySpki": { "type": "string", "minLength": 64, "maxLength": 2048 },
+        "keyFingerprint": { "type": "string", "minLength": 16, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "handle", "address", "displayName", "publicKeySpki", "keyFingerprint", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile, encryption settings, SSO configuration, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "handle": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$" },
+        "address": { "type": "string", "minLength": 15, "maxLength": 80 },
+        "publicKeySpki": { "type": "string", "minLength": 64, "maxLength": 2048 },
+        "keyFingerprint": { "type": "string", "minLength": 16, "maxLength": 120 },
+        "backupEnabled": { "type": "boolean" },
+        "backupFrequency": { "type": "string", "enum": ["daily", "weekly", "manual"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "ssoEnabled": { "type": "boolean" },
+        "ssoEntityId": { "type": "string", "maxLength": 240 },
+        "ssoMetadataUrl": { "type": "string", "maxLength": 300 },
+        "ssoProvider": { "type": "string", "enum": ["SAML 2.0", "OIDC", "Okta", "Microsoft Entra"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "handle", "address", "publicKeySpki", "keyFingerprint", "backupEnabled", "backupFrequency", "notificationsEnabled", "theme", "ssoEnabled", "ssoEntityId", "ssoMetadataUrl", "ssoProvider", "createdAt", "updatedAt"]
+    },
+    "MailMessage": {
+      "title": "MailMessage",
+      "description": "Electronic mail message stored inside an owner's mailbox supporting hybrid RSA-OAEP + AES-GCM end-to-end encryption.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderAddress": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "recipientAddress": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "ccAddress": { "type": "string", "maxLength": 320 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "snippet": { "type": "string", "maxLength": 280 },
+        "body": { "type": "string", "maxLength": 120000 },
+        "isEncrypted": { "type": "boolean" },
+        "encryptionAlgo": { "type": "string", "enum": ["RSA-OAEP-AES-GCM-256", "TLS"] },
+        "encryptedKey": { "type": "string", "maxLength": 2048 },
+        "iv": { "type": "string", "maxLength": 128 },
+        "folder": { "type": "string", "enum": ["inbox", "sent", "drafts", "archive", "spam", "trash"] },
+        "isRead": { "type": "boolean" },
+        "isStarred": { "type": "boolean" },
+        "labels": { "type": "array", "description": "Up to 6 label strings" },
+        "attachments": { "type": "array", "description": "Up to 5 compact attachment records" },
+        "hasAttachments": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "threadId", "senderUid", "senderName", "senderAddress", "recipientAddress", "ccAddress", "subject", "snippet", "body", "isEncrypted", "encryptionAlgo", "encryptedKey", "iv", "folder", "isRead", "isStarred", "labels", "attachments", "hasAttachments", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Personal address book entry belonging to a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "group": { "type": "string", "enum": ["Personal", "Work", "Security", "Enterprise"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "keyFingerprint": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "email", "company", "role", "phone", "group", "notes", "keyFingerprint", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Built-in calendar event owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "endTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "location": { "type": "string", "maxLength": 180 },
+        "attendees": { "type": "array", "description": "Up to 10 attendee email strings" },
+        "description": { "type": "string", "maxLength": 800 },
+        "color": { "type": "string", "enum": ["cobalt", "emerald", "amber", "slate"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "date", "startTime", "endTime", "location", "attendees", "description", "color", "createdAt", "updatedAt"]
+    },
+    "SmartFilter": {
+      "title": "SmartFilter",
+      "description": "Automated smart email filtering rule.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "matchField": { "type": "string", "enum": ["from", "subject", "body"] },
+        "matchValue": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "enum": ["label", "star", "archive", "markRead"] },
+        "targetLabel": { "type": "string", "maxLength": 40 },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "matchField", "matchValue", "action", "targetLabel", "enabled", "createdAt", "updatedAt"]
+    },
+    "CustomDomain": {
+      "title": "CustomDomain",
+      "description": "Custom enterprise domain with DNS verification records.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "domainName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "verificationToken": { "type": "string", "minLength": 8, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "verified"] },
+        "dkimSelector": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "mxRecord": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "spfRecord": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dmarcRecord": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "domainName", "verificationToken", "status", "dkimSelector", "mxRecord", "spfRecord", "dmarcRecord", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Enterprise team member record for role-based access control (RBAC).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["Owner", "Admin", "Security Auditor", "Member", "Guest"] },
+        "status": { "type": "string", "enum": ["active", "invited"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "ApiKeyRecord": {
+      "title": "ApiKeyRecord",
+      "description": "Hashed developer API key metadata (never stores raw secret).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "keyPrefix": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "keyHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["mail:send", "mail:read", "admin:full"] },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "keyPrefix", "keyHash", "scope", "status", "createdAt", "updatedAt"]
+    },
+    "BackupRecord": {
+      "title": "BackupRecord",
+      "description": "Record of an automated or manual encrypted vault backup.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "itemCount": { "type": "number" },
+        "sizeBytes": { "type": "number" },
+        "encryptionScheme": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "checksum": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "itemCount", "sizeBytes", "encryptionScheme", "checksum", "status", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Priority 24/7 technical support ticket.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Encryption", "Domains", "SSO & RBAC", "API", "Billing", "General"] },
+        "priority": { "type": "string", "enum": ["Urgent", "High", "Normal"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subject", "category", "priority", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/directory/{handleKey}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Public handle lookup for Interact Mail E2EE delivery (no personal PII)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private user profile, key metadata, and enterprise SSO configuration."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/MailMessage" },
+      "description": "User mailbox supporting owner management and authenticated cross-user inbox delivery."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Owner-only personal contacts."
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Owner-only built-in calendar events."
+    },
+    "/users/{userId}/filters/{filterId}": {
+      "schema": { "$ref": "#/entities/SmartFilter" },
+      "description": "Owner-only smart filtering rules."
+    },
+    "/users/{userId}/domains/{domainId}": {
+      "schema": { "$ref": "#/entities/CustomDomain" },
+      "description": "Owner-only custom domain verification records."
+    },
+    "/users/{userId}/teamMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Owner-only RBAC team roster."
+    },
+    "/users/{userId}/apiKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/ApiKeyRecord" },
+      "description": "Owner-only hashed developer API key metadata."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupRecord" },
+      "description": "Owner-only encrypted backup history."
+    },
+    "/users/{userId}/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Owner-only 24/7 priority support requests."
+    }
+  }
+}
